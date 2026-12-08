@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event Banner Maker</title>
+<meta name="description" content="A small tool for making Discord event cover banners from your own photo. Drop in an image, type the event name and date, pick a font pairing, layout and shade, then drag to reposition and save a PNG.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Big+Shoulders+Display:wght@800&family=Bungee&family=Courier+Prime:wght@400;700&family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&family=Fraunces:ital,wght@1,600&family=Inter:wght@400;500;600&family=Permanent+Marker&family=Playfair+Display:wght@700&family=Silkscreen:wght@400;700&family=Space+Mono:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ecebe7,#17181a);--panel:light-dark(#fff,#212226);--ink:light-dark(#1b1b1d,#ececea);--mute:light-dark(#6b6a66,#9a9a97);--line:light-dark(#d9d7d1,#33353a);--acc:#d9902b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,36px) max(4vw,14px) 48px}
+h1{font-size:clamp(24px,3vw,32px);line-height:1.05;margin:0 0 4px;font-weight:600;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:0 0 18px}
+.stage{position:relative;background:repeating-conic-gradient(var(--line) 0 25%,transparent 0 50%) 0 0/20px 20px;border-radius:10px;padding:clamp(8px,2vw,20px);border:1px solid var(--line)}
+canvas{display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 10px 30px #0004;cursor:grab;touch-action:none}
+canvas.drag{cursor:grabbing}
+.drop{position:absolute;inset:0;display:none;place-items:center;background:#d9902bcc;color:#fff;font-size:22px;font-weight:600;border-radius:10px}
+.stage.over .drop{display:grid}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 22px}
+.bar .hint{color:var(--mute);font-size:13px;margin-right:auto}
+button,.btn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:focus-visible,input:focus-visible,select:focus-visible,label.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.primary{background:var(--acc);border-color:var(--acc);color:#1b1306;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 10px}
+label.f{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+label.f:first-of-type{margin-top:0}
+input[type=text],select{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.fonts button{flex-direction:column;align-items:flex-start;justify-content:center;height:64px;padding:6px 12px;line-height:1.1}
+.fonts b{font-size:21px;font-weight:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.fonts small{font:12px Inter,sans-serif;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;padding:0 12px;font-size:14px}
+[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;min-height:32px}
+.check input{width:18px;height:18px;accent-color:var(--acc)}
+.msg{font-size:13px;color:var(--mute);min-height:1.5em}
+@media(max-width:600px){.bar .hint{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Event banner maker</h1>
+<p class="sub">Your photo, your words, a typeface that fits. Nothing generated.</p>
+
+<div class="stage" id="stage"><canvas id="cv" aria-label="Banner preview"></canvas><div class="drop">Drop the image</div></div>
+<div class="bar">
+  <span class="hint">Drag the preview to move the photo. You can also paste an image (Ctrl+V).</span>
+  <label class="btn" for="file">Choose image<input id="file" type="file" accept="image/*" hidden></label>
+  <button id="copy">Copy</button>
+  <button id="save" class="primary">Save PNG</button>
+</div>
+<p class="msg" id="msg" role="status"></p>
+
+<div class="grid">
+  <div class="card">
+    <h2>Text</h2>
+    <label class="f" for="t1">Event name</label><input id="t1" type="text">
+    <label class="f" for="t2">Date and time</label><input id="t2" type="text">
+    <label class="f" for="t3">Small line (host, place, game…)</label><input id="t3" type="text">
+    <label class="f" for="size">Title size</label><input id="size" type="range" min="0.6" max="1.6" step="0.02">
+    <label class="check"><input id="caps" type="checkbox"> All caps</label>
+  </div>
+  <div class="card">
+    <h2>Typeface</h2>
+    <div class="fonts" id="fonts"></div>
+    <label class="f" style="margin-top:14px">Title effect</label><div class="seg" id="fx"></div>
+    <label class="f">Effect colour (picked from your photo)</label><div class="sw" id="acc"></div>
+    <label class="f" for="fxs">Effect strength</label><input id="fxs" type="range" min="0.3" max="1.6" step="0.02">
+  </div>
+  <div class="card">
+    <h2>Layout</h2>
+    <label class="f">Size</label><div class="seg" id="fmt"></div>
+    <label class="f">Text position</label><div class="seg" id="pos"></div>
+    <label class="f">Shade behind text</label><div class="seg" id="shade"></div>
+    <label class="f" for="zoom">Photo zoom</label><input id="zoom" type="range" min="1" max="3" step="0.01">
+    <label class="f">Text colour (picked from your photo)</label><div class="sw" id="sw"></div>
+    <label class="check"><input id="grain" type="checkbox"> Light film grain</label>
+  </div>
+</div>
+</div>
+
+<script>
+{
+const FMT=[{id:'event',n:'Event cover 800×320',w:800,h:320},{id:'wide',n:'16:9 960×540',w:960,h:540},{id:'sq',n:'Square 1080',w:1080,h:1080}];
+const FONTS=[
+ {id:'poster',n:'Poster',t:'Anton',tw:'400',b:'Inter',bw:'600',caps:true,lh:.98},
+ {id:'editorial',n:'Editorial',t:'Fraunces',tw:'italic 600',b:'Inter',bw:'500',caps:false,lh:1.02},
+ {id:'zine',n:'Zine',t:'Archivo Black',tw:'400',b:'Space Mono',bw:'700',caps:true,lh:.98},
+ {id:'type',n:'Typewriter',t:'Special Elite',tw:'400',b:'Courier Prime',bw:'700',caps:false,lh:1.05},
+ {id:'arcade',n:'Arcade',t:'Silkscreen',tw:'700',b:'Space Mono',bw:'400',caps:true,lh:1.05},
+ {id:'marker',n:'Marker',t:'Permanent Marker',tw:'400',b:'DM Sans',bw:'600',caps:false,lh:1.05},
+ {id:'cond',n:'Condensed',t:'Big Shoulders Display',tw:'800',b:'DM Sans',bw:'600',caps:true,lh:.92},
+ {id:'classic',n:'Classic',t:'Playfair Display',tw:'700',b:'DM Sans',bw:'500',caps:false,lh:1.04},
+ {id:'sign',n:'Signage',t:'Bungee',tw:'400',b:'Inter',bw:'600',caps:true,lh:1},
+ {id:'soft',n:'Soft serif',t:'DM Serif Display',tw:'400',b:'DM Sans',bw:'500',caps:false,lh:1.02}];
+const POS=[{id:'bl',n:'Bottom left'},{id:'l',n:'Left'},{id:'tl',n:'Top left'},{id:'c',n:'Centre'},{id:'br',n:'Bottom right'}];
+const SHADE=[{id:'none',n:'None'},{id:'fade',n:'Soft fade'},{id:'dim',n:'Dim all'},{id:'band',n:'Solid band'}];
+const FX=[{id:'clean',n:'Clean'},{id:'glow',n:'Neon glow'},{id:'pop',n:'Pop shadow'},{id:'outline',n:'Outline'},{id:'grad',n:'Gradient'},{id:'chrome',n:'Shine'}];
+const DEF={t1:'Friday Night Raids',t2:'Fri 12 Dec · 20:00 CET',t3:'Hosted by the guild · voice channel #raid',size:1,caps:true,font:'poster',fmt:'event',pos:'bl',shade:'fade',zoom:1,ox:0,oy:0,col:'auto',grain:false,fx:'glow',acc:'auto',fxs:1};
+let S={...DEF};try{Object.assign(S,JSON.parse(localStorage.getItem('banner')||'{}'))}catch(e){}
+const $=id=>document.getElementById(id), cv=$('cv'), cx=cv.getContext('2d'), msg=$('msg');
+let img=null, pal=[], grainC=null;
+const keep=()=>{try{localStorage.setItem('banner',JSON.stringify(S))}catch(e){}};
+const fmt=()=>FMT.find(f=>f.id===S.fmt)||FMT[0], font=()=>FONTS.find(f=>f.id===S.font)||FONTS[0];
+
+// controls
+for(const k of['t1','t2','t3']){$(k).value=S[k];$(k).oninput=e=>{S[k]=e.target.value;draw()}}
+$('size').value=S.size;$('size').oninput=e=>{S.size=+e.target.value;draw()};
+$('zoom').value=S.zoom;$('zoom').oninput=e=>{S.zoom=+e.target.value;draw()};
+$('caps').checked=S.caps;$('caps').onchange=e=>{S.caps=e.target.checked;draw()};
+$('grain').checked=S.grain;$('grain').onchange=e=>{S.grain=e.target.checked;draw()};
+const seg=(el,list,key,after)=>{el.innerHTML=list.map(o=>`<button data-v="${o.id}">${o.n}</button>`).join('');
+ const mark=()=>el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S[key]));mark();
+ el.onclick=e=>{const b=e.target.closest('button');if(!b)return;S[key]=b.dataset.v;mark();after&&after();draw()}};
+seg($('fmt'),FMT,'fmt',size);seg($('pos'),POS,'pos');seg($('shade'),SHADE,'shade');seg($('fx'),FX,'fx');
+$('fxs').value=S.fxs;$('fxs').oninput=e=>{S.fxs=+e.target.value;draw()};
+$('fonts').innerHTML=FONTS.map(f=>`<button data-v="${f.id}" style="font:${f.tw} 16px '${f.t}'"><b>${f.n}</b><small>${f.t}</small></button>`).join('');
+const markF=()=>$('fonts').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.font));markF();
+$('fonts').onclick=async e=>{const b=e.target.closest('button');if(!b)return;S.font=b.dataset.v;const f=font();S.caps=f.caps;$('caps').checked=f.caps;markF();await loadF();draw()};
+
+function swatches(){const list=['auto','#ffffff','#111111',...pal];
+ $('sw').innerHTML=list.map(c=>`<button data-v="${c}" title="${c==='auto'?'Automatic':c}" style="background:${c==='auto'?'conic-gradient(#fff 0 50%,#111 0)':c}"></button>`).join('');
+ $('sw').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.col));
+ const al=['auto',...new Set([...pal.map(vivid),'#ff3df2','#36e6ff','#ffd23d','#7cff4f'])];
+ $('acc').innerHTML=al.map(c=>`<button data-v="${c}" title="${c==='auto'?'Brightest colour in your photo':c}" style="background:${c==='auto'?'conic-gradient(#ff3df2,#ffd23d,#36e6ff,#ff3df2)':c}"></button>`).join('');
+ $('acc').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.acc));}
+$('sw').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.col=b.dataset.v;swatches();draw()};
+$('acc').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.acc=b.dataset.v;swatches();draw()};
+// push a photo colour to full brightness so it glows
+function vivid(h){const n=parseInt(h.slice(1),16),c=[n>>16,n>>8&255,n&255],mx=Math.max(...c),mn=Math.min(...c);
+ if(mx-mn<30)return'#ffffff';const k=255/mx;return'#'+c.map(x=>Math.round(Math.min(255,(x-mn*.5)*k)).toString(16).padStart(2,'0')).join('')}
+function accent(){if(S.acc!=='auto')return S.acc;let best='#36e6ff',bs=40;
+ for(const h of pal){const n=parseInt(h.slice(1),16),c=[n>>16,n>>8&255,n&255],s=Math.max(...c)-Math.min(...c);if(s>bs){bs=s;best=vivid(h)}}return best}
+
+function size(){const f=fmt();cv.width=f.w*2;cv.height=f.h*2}
+async function loadF(){const f=font();try{await Promise.all([document.fonts.load(`${f.tw} 60px "${f.t}"`),document.fonts.load(`${f.bw} 20px "${f.b}"`)])}catch(e){}}
+
+// image in
+function useFile(file){if(!file||!file.type.startsWith('image/'))return;const u=URL.createObjectURL(file),i=new Image();
+ i.onload=()=>{img=i;S.ox=0;S.oy=0;S.zoom=1;$('zoom').value=1;pal=palette(i);if(!pal.includes(S.col))S.col='auto';swatches();draw();msg.textContent=''};i.src=u}
+$('file').onchange=e=>useFile(e.target.files[0]);
+const st=$('stage');
+st.ondragover=e=>{e.preventDefault();st.classList.add('over')};st.ondragleave=()=>st.classList.remove('over');
+st.ondrop=e=>{e.preventDefault();st.classList.remove('over');useFile(e.dataTransfer.files[0])};
+document.onpaste=e=>{for(const it of e.clipboardData.items)if(it.type.startsWith('image/')){useFile(it.getAsFile());break}};
+
+// palette: bucket colours, keep the most common distinct ones
+function palette(i){const c=document.createElement('canvas');c.width=c.height=48;const g=c.getContext('2d');g.drawImage(i,0,0,48,48);
+ const d=g.getImageData(0,0,48,48).data,m=new Map();
+ for(let p=0;p<d.length;p+=4){const k=(d[p]>>5)<<10|(d[p+1]>>5)<<5|(d[p+2]>>5);const v=m.get(k)||[0,0,0,0];v[0]+=d[p];v[1]+=d[p+1];v[2]+=d[p+2];v[3]++;m.set(k,v)}
+ const out=[];for(const v of[...m.values()].sort((a,b)=>b[3]-a[3])){const c=[v[0]/v[3],v[1]/v[3],v[2]/v[3]].map(Math.round);
+  if(out.every(o=>Math.hypot(o[0]-c[0],o[1]-c[1],o[2]-c[2])>70))out.push(c);if(out.length===6)break}
+ return out.map(c=>'#'+c.map(x=>x.toString(16).padStart(2,'0')).join(''))}
+const lum=h=>{const n=parseInt(h.slice(1),16);return(.2126*(n>>16)+.7152*(n>>8&255)+.0722*(n&255))/255};
+
+// drag to pan
+let drag=null;
+cv.onpointerdown=e=>{if(!img)return;drag={x:e.clientX,y:e.clientY,ox:S.ox,oy:S.oy};cv.setPointerCapture(e.pointerId);cv.classList.add('drag')};
+cv.onpointermove=e=>{if(!drag)return;const r=cv.getBoundingClientRect(),k=cv.width/r.width,c=cover();
+ S.ox=Math.max(-1,Math.min(1,drag.ox+(c.dw-cv.width?2*(e.clientX-drag.x)*k/(c.dw-cv.width):0)));
+ S.oy=Math.max(-1,Math.min(1,drag.oy+(c.dh-cv.height?2*(e.clientY-drag.y)*k/(c.dh-cv.height):0)));draw()};
+cv.onpointerup=cv.onpointercancel=()=>{drag=null;cv.classList.remove('drag');keep()};
+
+function cover(){const W=cv.width,H=cv.height,s=Math.max(W/img.width,H/img.height)*S.zoom,dw=img.width*s,dh=img.height*s;
+ return{dw,dh,x:(W-dw)/2+S.ox*(dw-W)/2,y:(H-dh)/2+S.oy*(dh-H)/2}}
+
+function wrap(t,max){const w=t.split(/\s+/).filter(Boolean),L=[];let l='';
+ for(const x of w){const tr=l?l+' '+x:x;if(cx.measureText(tr).width>max&&l){L.push(l);l=x}else l=tr}if(l)L.push(l);return L}
+
+function draw(){
+ const W=cv.width,H=cv.height,f=font(),u=W/1600,p=S.pos,pad=Math.round(Math.min(W,H)*.09);
+ cx.clearRect(0,0,W,H);
+ if(img){const c=cover();cx.drawImage(img,c.x,c.y,c.dw,c.dh)}
+ else{const g=cx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#3b4a52');g.addColorStop(1,'#1d2226');cx.fillStyle=g;cx.fillRect(0,0,W,H);
+  cx.fillStyle='#ffffff55';cx.font=`500 ${26*u*2}px Inter`;cx.textAlign='right';cx.fillText('Drop your image here',W-pad,pad+20*u*2)}
+ // text block
+ const caps=s=>S.caps?s.toUpperCase():s, center=p==='c', right=p==='br';
+ const maxW=W*(center?.82:H/W>.7?.84:.6);
+ let ts=Math.min(H*.24,W*.09)*S.size;const t1=caps(S.t1.trim());let L;
+ for(let i=0;i<20;i++){cx.font=`${f.tw} ${ts}px "${f.t}"`;L=wrap(t1,maxW);if(L.length<=3&&L.every(l=>cx.measureText(l).width<=maxW))break;ts*=.92}
+ const bs=Math.max(ts*.3,22*u*2),ss=bs*.78,gap=ts*.28;
+ const lines=[...L.map(t=>({t,ti:1,s:ts,f:`${f.tw} ${ts}px "${f.t}"`,lh:ts*f.lh}))];
+ if(S.t2.trim())lines.push({t:caps(S.t2.trim()),s:bs,f:`${f.bw} ${bs}px "${f.b}"`,lh:bs*1.3,gap});
+ if(S.t3.trim())lines.push({t:S.t3.trim(),s:ss,f:`${f.b==='Inter'||f.b==='DM Sans'?'400':f.bw} ${ss}px "${f.b}"`,lh:ss*1.35,o:.8,gap:S.t2.trim()?0:gap});
+ const bh=lines.reduce((a,l)=>a+l.lh+(l.gap||0),0);
+ let bw=0;for(const l of lines){cx.font=l.f;bw=Math.max(bw,cx.measureText(l.t).width)}
+ const y0=p==='tl'?pad:p==='bl'||right?H-pad-bh:(H-bh)/2, x0=center?W/2:right?W-pad:pad;
+ // auto colour: sample the photo under the text
+ let col=S.col;
+ if(col==='auto'){const bx=center?x0-bw/2:right?x0-bw:x0;const d=cx.getImageData(Math.max(0,bx|0),Math.max(0,y0|0),Math.max(1,Math.min(W,bw)|0),Math.max(1,Math.min(H,bh)|0)).data;
+  let s=0,n=0;for(let i=0;i<d.length;i+=40){s+=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];n++}
+  col=(S.shade!=='none'||s/n/255<.6)?'#ffffff':'#141414'}
+ const darkTxt=lum(col)<.5;
+ // shade
+ const sh=darkTxt?'255,255,255':'0,0,0';
+ if(S.shade==='dim'){cx.fillStyle=`rgba(${sh},.38)`;cx.fillRect(0,0,W,H)}
+ if(S.shade==='fade'){let g;
+  if(center){g=cx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.6)}
+  else if(p==='tl')g=cx.createLinearGradient(0,0,0,H);else if(p==='l')g=cx.createLinearGradient(0,0,W,0);
+  else if(right)g=cx.createLinearGradient(W,H,W*.35,H*.2);else g=cx.createLinearGradient(0,H,W*.6,H*.1);
+  if(center){g.addColorStop(0,`rgba(${sh},.55)`);g.addColorStop(1,`rgba(${sh},.15)`)}
+  else{g.addColorStop(0,`rgba(${sh},.72)`);g.addColorStop(.55,`rgba(${sh},.25)`);g.addColorStop(1,`rgba(${sh},0)`)}
+  cx.fillStyle=g;cx.fillRect(0,0,W,H)}
+ if(S.shade==='band'){const m=pad*.55;cx.fillStyle=darkTxt?'#f4f1ea':(pal.find(c=>lum(c)<.25)||'#111');
+  const bx=center?x0-bw/2-m:right?x0-bw-m:x0-m;cx.fillRect(bx,y0-m,bw+m*2,bh+m*1.6)}
+ // grain
+ if(S.grain){if(!grainC){grainC=document.createElement('canvas');grainC.width=grainC.height=256;const g=grainC.getContext('2d'),d=g.createImageData(256,256);
+   for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=22}g.putImageData(d,0,0)}
+  cx.fillStyle=cx.createPattern(grainC,'repeat');cx.fillRect(0,0,W,H)}
+ // text
+ const A=accent(),k=S.fxs,fx=S.fx;
+ const tint=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgb(${[n>>16,n>>8&255,n&255].map(c=>Math.round(c+(255-c)*a))})`};
+ cx.textAlign=center?'center':right?'right':'left';cx.textBaseline='alphabetic';cx.lineJoin='round';
+ let y=y0;for(const l of lines){y+=(l.gap||0);cx.font=l.f;cx.globalAlpha=l.o||1;y+=l.lh;const yy=y-l.lh*.2,ti=l.ti;
+  cx.shadowBlur=cx.shadowOffsetX=cx.shadowOffsetY=0;cx.shadowColor='transparent';let fill=col;
+  if(fx==='clean'&&S.shade==='none'){cx.shadowColor=darkTxt?'#fff8':'#0009';cx.shadowBlur=ts*.25}
+  if(fx==='glow'){fill=ti&&!darkTxt?tint(A,.72):col;cx.shadowColor=A;cx.fillStyle=fill;
+   for(const b of ti?[1,.5,.18]:[.45]){cx.shadowBlur=l.s*b*k;cx.fillText(l.t,x0,yy)}cx.shadowBlur=0}
+  if(fx==='pop'){const o=l.s*(ti?.075:.06)*k;cx.fillStyle=A;cx.fillText(l.t,x0+o,yy+o)}
+  if(fx==='outline'&&ti){cx.lineWidth=l.s*.1*k;cx.strokeStyle=A;cx.shadowColor='#0008';cx.shadowBlur=l.s*.2;cx.strokeText(l.t,x0,yy);cx.shadowBlur=0}
+  if((fx==='grad'||fx==='chrome')&&ti){const g=cx.createLinearGradient(0,yy-l.s*.8,0,yy);
+   if(fx==='grad'){g.addColorStop(0,tint(A,.55));g.addColorStop(1,A)}
+   else{g.addColorStop(0,'#ffffff');g.addColorStop(.48,tint(A,.75));g.addColorStop(.52,A);g.addColorStop(1,tint(A,.6))}
+   fill=g;cx.shadowColor=A;cx.shadowBlur=l.s*.35*k}
+  cx.fillStyle=fill;cx.fillText(l.t,x0,yy)}
+ cx.globalAlpha=1;cx.shadowBlur=0;keep()}
+
+// export
+const blob=()=>new Promise(r=>cv.toBlob(r,'image/png'));
+const name=()=>(S.t1.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'banner')+'.png';
+let dl=null;window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
+$('save').onclick=async()=>{const b=await blob();
+ if(dl){try{await dl.save({filename:name(),data:b});msg.textContent='Saved '+name();return}catch(e){if(e.code==='declined'){msg.textContent='Save cancelled.';return}}}
+ // normal browser download (when hosted on your own site)
+ try{const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name();document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),2000);msg.textContent='Saved '+name()}
+ catch(e){msg.textContent='Saving did not work here. Use Copy, or right-click the preview and choose "Save image as".'}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob()})]);msg.textContent='Copied. Paste it straight into Discord.'}
+ catch(e){msg.textContent='Copy was blocked here. Use Save PNG, or right-click the preview.'}};
+
+size();swatches();loadF().then(draw);draw();
+document.fonts.ready.then(draw);
+}
+</script>
+</body>
+</html>
